@@ -309,36 +309,76 @@ window.BIDE = window.BIDE || {};
   };
 
   /* ------------------------------------------------------------- the hand: thumb and index finger */
-  // h: {x,y} sheet px, k scale, open 0..1, rot rad, mode 'pinch' (x,y = between the fingertips, holding the stick end)
-  //    or 'reach' (x,y = the index fingertip, the hand coming down from the upper right; the thumb tucked above it)
+  // A finger is a chain of bones: base point, direction, segment lengths, how much each joint curls toward the pad side,
+  // and widths at base / joints / tip (px at k = 1). Its outline gets knuckles on the back, soft pads underneath, a rounded tip,
+  // and a nail seen from the side.
+  function fingerGeo(base, a0, lens, bends, widths, vs) {
+    const J = [base.slice()]; let a = a0; const angs = [a];
+    for (let i = 0; i < lens.length; i++) { const q = J[i]; J.push([q[0] + cos(a) * lens[i], q[1] + sin(a) * lens[i]]); if (i < bends.length) a += vs * bends[i]; angs.push(a); }
+    const c = spline(J, 12, false), n = c.length, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + hyp(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
+    const tot = cum[n - 1], jl = [0]; for (const L of lens) jl.push(jl[jl.length - 1] + L);
+    const wAt = sd => { for (let i = 0; i < jl.length - 1; i++) if (sd <= jl[i + 1]) return lerp(widths[i], widths[i + 1], (sd - jl[i]) / lens[i]); return widths[widths.length - 1]; };
+    const D = [], V = [], fr = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = c[max(0, i - 1)], p1 = c[min(n - 1, i + 1)], tx = p1[0] - p0[0], ty = p1[1] - p0[1], tl = hyp(tx, ty) || 1, t = [tx / tl, ty / tl], nv = [-t[1] * vs, t[0] * vs];
+      const sd = cum[i] / tot * jl[jl.length - 1]; let w = wAt(sd) * .5, bumpD = 0, bumpV = 0;
+      for (let j = 1; j < jl.length - 1; j++) { const d = (sd - jl[j]) / (lens[j] * .22); bumpD += .05 * Math.exp(-d * d); bumpV -= .06 * Math.exp(-d * d); }
+      for (let j = 0; j < lens.length; j++) { const m = (sd - (jl[j] + lens[j] * .58)) / (lens[j] * .3); bumpV += .07 * Math.exp(-m * m); }
+      D.push([c[i][0] - nv[0] * w * (1 + bumpD), c[i][1] - nv[1] * w * (1 + bumpD)]); V.push([c[i][0] + nv[0] * w * (1 + bumpV), c[i][1] + nv[1] * w * (1 + bumpV)]); fr.push({ c: c[i], t, nv, w, sd });
+    }
+    // the tip: a rounded cap, the pad side fuller than the nail side
+    const e = fr[n - 1], cap = []; for (let k = 1; k < 12; k++) { const th = k / 12 * PI, cx = e.c[0] - e.t[0] * e.w * .15, cy = e.c[1] - e.t[1] * e.w * .15, ext = e.w * (th > PI / 2 ? 1.08 : .98); cap.push([cx - e.nv[0] * e.w * cos(th) + e.t[0] * ext * sin(th), cy - e.nv[1] * e.w * cos(th) + e.t[1] * ext * sin(th)]); }
+    const outline = D.concat(cap, V.slice().reverse());
+    const pad = [e.c[0] + e.nv[0] * e.w * .35 + e.t[0] * e.w * .55, e.c[1] + e.nv[1] * e.w * .35 + e.t[1] * e.w * .55];
+    return { J, c, D, V, cap, fr, outline, pad, jl, tot, e };
+  }
+  function drawFinger(p, G, o) {
+    const { D, V, fr, outline, e } = G, mid = fr[Math.round(fr.length * .55)], n = fr.length, lw = o.lw;
+    // skin: lit along the back, warmer and darker toward the pad side, rosy at the tip
+    p.mass(outline, { color: { lin: [mid.c[0] - mid.nv[0] * mid.w, mid.c[1] - mid.nv[1] * mid.w, mid.c[0] + mid.nv[0] * mid.w, mid.c[1] + mid.nv[1] * mid.w], stops: [[0, C.skinLt], [.45, C.skin], [1, '#c98c70']] }, dir: Math.atan2(mid.t[1], mid.t[0]), size: .6, len: .7, vary: .25, soft: o.soft || 0 });
+    p.shade(V.concat(fr.slice().reverse().map(f => [f.c[0] + f.nv[0] * f.w * .35, f.c[1] + f.nv[1] * f.w * .35])), { color: '#a86c55', alpha: .32, soft: e.w * .35 });
+    p.shade(S.lump(e.c[0] + e.t[0] * e.w * .3 + e.nv[0] * e.w * .3, e.c[1] + e.t[1] * e.w * .3 + e.nv[1] * e.w * .3, e.w * .8, e.w * .7, e.w * .7, 4, .1, 12), { color: '#dc8f7a', alpha: .3, soft: e.w * .4 });
+    p.lift(fr.slice(Math.round(n * .1), Math.round(n * .9)).map(f => [f.c[0] - f.nv[0] * f.w * .55, f.c[1] - f.nv[1] * f.w * .55]).concat(fr.slice(Math.round(n * .1), Math.round(n * .9)).reverse().map(f => [f.c[0] - f.nv[0] * f.w * .8, f.c[1] - f.nv[1] * f.w * .8])), { amount: .3, soft: e.w * .12 });
+    // creases: on the back a few short wrinkles over each joint, underneath one fold
+    for (let j = 1; j < G.jl.length - 1; j++) {
+      const k = fr.reduce((b, f, i) => abs(f.sd - G.jl[j]) < abs(fr[b].sd - G.jl[j]) ? i : b, 0), f = fr[k];
+      for (let m = -1; m <= 1; m++) { const o2 = m * f.w * .13, a = [f.c[0] - f.nv[0] * f.w * .92 + f.t[0] * o2, f.c[1] - f.nv[1] * f.w * .92 + f.t[1] * o2], b = [f.c[0] - f.nv[0] * f.w * .45 + f.t[0] * (o2 + f.w * .05), f.c[1] - f.nv[1] * f.w * .45 + f.t[1] * (o2 + f.w * .05)]; ln(p, [[a[0], a[1], .3], [lerp(a[0], b[0], .5) + f.t[0] * f.w * .04, lerp(a[1], b[1], .5) + f.t[1] * f.w * .04, .8], [b[0], b[1], .3]], { color: '#9a6550', w: lw * .7, press: .42 - abs(m) * .1, taper: [.3, .4], wobble: 1 }); }
+      ln(p, [[f.c[0] + f.nv[0] * f.w * .98, f.c[1] + f.nv[1] * f.w * .98, .8], [f.c[0] + f.nv[0] * f.w * .7 - f.t[0] * f.w * .06, f.c[1] + f.nv[1] * f.w * .7 - f.t[1] * f.w * .06, .3]], { color: '#8e5a47', w: lw * .8, press: .5, taper: [.1, .6] });
+    }
+    // the nail, seen from the side: a narrow shell lying along the back of the last bone
+    const L3 = G.jl[G.jl.length - 1] - G.jl[G.jl.length - 2], s0 = G.jl[G.jl.length - 2] + L3 * .42, nl = [], nr = [];
+    for (let i = 0; i <= 8; i++) { const sd = s0 + (G.jl[G.jl.length - 1] - s0 + e.w * .25) * i / 8, f = fr.reduce((b, q, k) => abs(q.sd - sd) < abs(fr[b].sd - sd) ? k : b, 0), q = fr[f], u = i / 8, hw = Math.pow(sin(PI * Math.min(1, u * .95 + .05)), .5), ex = sd > G.jl[G.jl.length - 1] ? (sd - G.jl[G.jl.length - 1]) : 0, base = [q.c[0] + q.t[0] * ex, q.c[1] + q.t[1] * ex];
+      nl.push([base[0] - q.nv[0] * q.w * (1.0 - .02), base[1] - q.nv[1] * q.w * (1.0 - .02)]); nr.push([base[0] - q.nv[0] * q.w * (1.0 - .46 * hw), base[1] - q.nv[1] * q.w * (1.0 - .46 * hw)]); }
+    const nail = nl.concat(nr.slice().reverse());
+    p.mass(nail, { color: { lin: [...nail[0], ...nail[8]], stops: [[0, '#e7b9a6'], [.75, C.nail], [1, '#f6eadf']] }, dir: Math.atan2(e.t[1], e.t[0]), size: .4, len: .45, vary: .2 });
+    ln(p, nr.map((q, i) => [q[0], q[1], .4 + .4 * sin(i / 8 * PI)]), { color: '#a8705c', w: lw * .75, press: .5, taper: [.2, .2], wobble: .4 });
+    ln(p, [nr[0], nl[0]].map(q => [q[0], q[1], .6]), { color: '#a8705c', w: lw * .7, press: .45 });
+    // pencil outline: firm on the shadow side, broken on the lit back
+    ln(p, V.concat(G.cap.slice().reverse().slice(0, 7)).reverse().map((q, i) => [q[0], q[1], .55 + .45 * hash(i, 3, o.seed)]), { color: C.ink, w: lw * 1.1, press: .66, taper: [.05, .25], wobble: .9 });
+    const back = D.concat(G.cap.slice(0, 6)); for (const [a, b] of [[.0, .38], [.45, .78], [.84, 1]]) ln(p, back.slice(Math.round(a * (back.length - 1)), Math.round(b * (back.length - 1)) + 1).map((q, i) => [q[0], q[1], .45 + .4 * hash(i, 5, o.seed)]), { color: C.ink, w: lw * .9, press: .5, taper: [.3, .3], wobble: .9 });
+  }
+  // h: {x,y} sheet px, k scale, open 0..1, rot rad, mode 'pinch' (x,y = between the two pads, holding the stick end)
+  //    or 'reach' (x,y = the index finger's pad, the hand coming down from the upper right, the finger gently curled)
   S.drawFingers = function (p, h, o = {}) {
     p.layer('hand', { depth: .9, every: o.every || 2 });
     const k = h.k ?? 1, op = h.open ?? 0, rot = h.rot ?? 0, reach = h.mode === 'reach';
     p.push(); p.translate(h.x, h.y); p.rotate(rot); p.scale(k);
-    const fin = (x0, y0, x1, y1, w) => { // a finger from (x0,y0) (off the sheet) to its tip (x1,y1)
-      const dx = x1 - x0, dy = y1 - y0, L = hyp(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux, sh = [];
-      for (let i = 0; i <= 8; i++) { const u = i / 8, ww = w * (1 - .12 * u); sh.push([x0 + dx * u + nx * ww * .5, y0 + dy * u + ny * ww * .5]); }
-      for (let i = 1; i < 8; i++) { const a = i / 8 * PI, ww = w * .88 * .5; sh.push([x1 + nx * ww * cos(a) + ux * ww * 1.1 * sin(a) * .9, y1 + ny * ww * cos(a) + uy * ww * 1.1 * sin(a) * .9]); }
-      for (let i = 8; i >= 0; i--) { const u = i / 8, ww = w * (1 - .12 * u); sh.push([x0 + dx * u - nx * ww * .5, y0 + dy * u - ny * ww * .5]); }
-      return { sh, ux, uy, nx, ny, L, tip: [x1 + ux * w * .45, y1 + uy * w * .45] };
-    };
-    const ia = reach ? fin(760, -980, 0 - 70, 0 - 90, 190) : fin(560, -760, -20 - op * 30, -78 - op * 150, 196);
-    const th = reach ? fin(1080, -330, 230 - op * 40, -210 - op * 60, 210) : fin(720, 520, 40 + op * 60, 40 + op * 120, 214);
-    const order = reach ? [th, ia] : [th, ia];
-    for (const F of order) {
-      p.mass(F.sh, { color: { lin: [F.sh[0][0], F.sh[0][1], F.sh[F.sh.length - 1][0], F.sh[F.sh.length - 1][1]], stops: [[0, C.skinLt], [.55, C.skin], [1, C.skinDk]] }, dir: Math.atan2(F.uy, F.ux), size: .55, len: .6, vary: .3 });
-      p.shade(F.sh.slice(F.sh.length - 9).concat([F.sh[8]]), { color: C.skinDk, alpha: .3, soft: 30 });
-      ln(p, F.sh.slice(0, 16).map((q, i) => [q[0], q[1], .5 + .5 * hash(i, 1, 2)]), { color: C.ink, w: 3.2, press: .65, taper: [.05, .15], wobble: 1 });
-      ln(p, F.sh.slice(15).map((q, i) => [q[0], q[1], .5 + .5 * hash(i, 2, 2)]), { color: C.ink, w: 3, press: .55, taper: [.15, .05], wobble: 1 });
-      // nail, and a crease at the last joint
-      const t = F.tip, b = [t[0] - F.ux * 80, t[1] - F.uy * 80], side = F === ia ? -1 : 1, nw = 62;
-      const nl = [[b[0] + F.nx * nw * side * .9, b[1] + F.ny * nw * side * .9], [t[0] - F.ux * 14 + F.nx * nw * side * .75, t[1] - F.uy * 14 + F.ny * nw * side * .75], [t[0] - F.ux * 10 + F.nx * nw * side * .1, t[1] - F.uy * 10 + F.ny * nw * side * .1], [b[0] + F.nx * nw * side * .1, b[1] + F.ny * nw * side * .1]];
-      p.mass(nl, { color: C.nail, dir: Math.atan2(F.uy, F.ux), size: .4, len: .4 }); ln(p, nl.concat([nl[0]]), { color: C.skinDk, w: 2.4, press: .5 });
-      const kx = t[0] - F.ux * 210, ky = t[1] - F.uy * 210; ln(p, [[kx + F.nx * 62, ky + F.ny * 62], [kx - F.ux * 10, ky - F.uy * 10], [kx - F.nx * 55, ky - F.ny * 55]], { color: C.skinDk, w: 2.6, press: .45, wobble: 1.2 });
+    let ix, th;
+    if (reach) {
+      ix = fingerGeo([0, 0], 2.16, [380, 215, 160], [.22, .2], [176, 166, 152, 140], -1);
+      th = fingerGeo([0, 0], 2.62 + op * .2, [300, 200], [.18], [212, 196, 178], 1);
+      const d = [-ix.pad[0], -ix.pad[1]]; ix = fingerGeo(ix.J[0].map((v, i) => v + d[i]), 2.16, [380, 215, 160], [.22, .2], [176, 166, 152, 140], -1);
+      const tb = [ix.J[1][0] + 250 + op * 60, ix.J[1][1] + 70 + op * 40]; th = fingerGeo([tb[0] + 420, tb[1] - 160], 2.78 + op * .15, [300, 200], [.2], [212, 196, 178], 1);
+    } else {
+      const g = 20 + op * 150;
+      ix = fingerGeo([0, 0], 2.05 - op * .3, [380, 215, 160], [.14, .12], [176, 166, 152, 140], -1); const di = [-ix.pad[0] - 6, -ix.pad[1] - g * .5]; ix = fingerGeo(di, 2.05 - op * .3, [380, 215, 160], [.14, .12], [176, 166, 152, 140], -1);
+      th = fingerGeo([0, 0], 3.3 + op * .25, [300, 200], [.16], [212, 196, 178], 1); const dt = [-th.pad[0] + 6, -th.pad[1] + g * .5]; th = fingerGeo(dt, 3.3 + op * .25, [300, 200], [.16], [212, 196, 178], 1);
     }
+    const lw = 3.2 / Math.sqrt(k);
+    drawFinger(p, th, { lw, seed: 2 });
     // the graphite smudge on the thumb pad: the same every time it appears
-    { const F = th, t = F.tip, c0 = [t[0] - F.ux * 95 - F.nx * 40, t[1] - F.uy * 95 - F.ny * 40];
-      p.shade(S.lump(c0[0], c0[1], 46, 30, 26, 9, .25, 12), { color: C.graphite, alpha: .42, soft: 12 }); }
+    { const f = th.fr[Math.round(th.fr.length * .82)]; p.shade(S.lump(f.c[0] + f.nv[0] * f.w * .55, f.c[1] + f.nv[1] * f.w * .55, f.w * .42, f.w * .26, f.w * .22, 9, .3, 12), { color: C.graphite, alpha: .45, soft: 10 }); }
+    drawFinger(p, ix, { lw, seed: 1 });
     p.pop();
   };
 })();

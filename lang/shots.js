@@ -83,7 +83,7 @@ window.BIDE = window.BIDE || {};
     const T0 = .55, T1 = 1.45, f = fall(t, T0, T1), l2 = L(2).t0;
     const flame = pk(t, [[0, { ...POSE.proud, h: 17, w: 6 }], [.45, { ...POSE.proud, h: 17, w: 6 }], [.75, 'swept', 'out'], [T1, 'swept'], [T1 + .18, 'crouch', 'snap'], [l2 - 1.3, 'crouch'], [l2 - 1.05, { ...POSE.crouch, h: 7, w: 7.8 }, 'io'], [l2 - .75, 'proud', 'settle'],
       [l2 + .5, { ...POSE.proud, lean: -.14, tip: -.16 }], [l2 + .9, { ...POSE.proud, lean: -.14, tip: -.16 }], [l2 + 1.2, { ...POSE.proud, lean: .05, curl: .55, h: 22 }, 'settle'], [l2 + 2.0, 'proud'], [l2 + 2.3, { ...POSE.proud, h: 23 }], [l2 + 2.6, 'proud', 'settle']]);
-    const rel = ss(T0 - .05, T0 + .3, t), hand = t < 1.9 ? (() => { const cam = close(), l = hyp(...HOLD_DIR), g = HOLD.map((v, i) => v + HOLD_DIR[i] / l * 41), q = cam.P(...g), k = 1.15, away = ease.in(ss(T0 + .2, 1.9, t)); return { x: q[0] - 10 * k + away * 380, y: q[1] + 20 * k - away * 560, k, open: rel, rot: -.05 - away * .15 }; })() : null;
+    const rel = ss(T0 - .05, T0 + .3, t), hand = t < 1.9 ? (() => { const cam = close(), l = hyp(...HOLD_DIR), g = HOLD.map((v, i) => v + HOLD_DIR[i] / l * 41), q = cam.P(...g), k = 1.5, away = ease.in(ss(T0 + .2, 1.9, t)); return { x: q[0] + away * 420, y: q[1] - away * 640, k, open: rel, rot: -.05 - away * .15 }; })() : null;
     return { cam: close(), still: true, match: S.matchPose({ head: f.head, dir: f.dir, burnt: .25 + .05 * t, char: .05 }), matchMoves: f.moving, flame, t, hand };
   };
   SC.s2 = (p, t) => {
@@ -126,8 +126,8 @@ window.BIDE = window.BIDE || {};
     return { cam: close(), still: true, match: S.matchPose({ burnt: lerp(.8, 1, ss(a, dead, t)), char: lerp(.32, .55, ss(a, dead, t)), ember }), flame, t, rimBoost, strandBurnt: .6, smoke: t > dead ? clamp((t - dead) / 3) : 0 };
   };
   SC.s6 = (p, t) => {
-    const cj = L(19).at('csak én'), arrive = ease.out(ss(cj, cj + 1.5, t)), cam = close(), q = cam.P(2.2, 11.5, -1.5);
-    const hand = t > cj - .05 ? { mode: 'reach', x: q[0] + lerp(760, 0, arrive), y: q[1] + lerp(-980, 0, arrive), k: 1.1, open: .25 * (1 - arrive), rot: lerp(.12, 0, arrive) } : null;
+    const cj = L(19).at('csak én'), arrive = ease.out(ss(cj, cj + 1.5, t)), cam = close(), q = cam.P(2.4, 9.6, -1.2);
+    const hand = t > cj - .05 ? { mode: 'reach', x: q[0] + lerp(820, 0, arrive), y: q[1] + lerp(-1100, 0, arrive), k: 1.75, open: .3 * (1 - arrive), rot: lerp(.1, 0, arrive) } : null;
     return { cam, still: true, match: S.matchPose({ burnt: 1, char: .55, ember: 0 }), flame: null, t, hand, strandBurnt: .6 };
   };
   S.SC = SC;
