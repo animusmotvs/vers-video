@@ -13,7 +13,9 @@ window.BIDE = window.BIDE || {};
     p.paper(C.paper);
     S.drawBack(p, cam, { still });
     S.drawFloor(p, cam, { still });
-    S.drawFlower(p, cam, { still });
+    const smile = S.smileAt(st.t);
+    S.FLOWERS.forEach((F, i) => S.drawFlower(p, cam, { F, name: 'flower' + i, still: still && (smile.k(F.delay) <= 0 || (smile.k(F.delay) >= 1 && !smile.g(F.delay))), smile: smile.k(F.delay), giggle: smile.g(F.delay) }));
+    S.drawFlower(p, cam, { still: still && (smile.k(0) <= 0 || (smile.k(0) >= 1 && !smile.g(0))), smile: smile.k(0), giggle: smile.g(0) });
     const grass = S.drawGrass(p, cam, { still });
     S.drawMoss(p, cam, { still, part: 'back' });
     p.layer('strand', { depth: .95, every: 2, still: still && !st.strandLit }); S.drawStrand(p, cam);
@@ -76,6 +78,11 @@ window.BIDE = window.BIDE || {};
     const l = hyp(...dir); return { head, dir: dir.map(v => v / l), moving: t < T1 + 1.3 };
   }
 
+  // "És mosolygott minden virág": from line 12 on, every flower turns its cup up and opens, one a moment after another, and stays so.
+  S.smileAt = t => ({ k: (delay = 0) => ease.io(ss(L(12).t0 + .25 + delay, L(12).t0 + 1.65 + delay, t)),
+    // and a small double nod as it settles: a chuckle, not a dance
+    g: (delay = 0) => { const u = t - (L(12).t0 + 1.35 + delay); return u > 0 ? .07 * sin(u * 12.5) * Math.exp(-u * 2.4) : 0; } });
+
   /* ------------------------------------------------------------- shots */
   const SC = {};
   const close = () => S.camAt(0);
@@ -107,7 +114,7 @@ window.BIDE = window.BIDE || {};
     return { cam: close(), still: true, match: S.matchPose({ burnt: .65, char: .2 }), flame, t, vision, strandBurnt: .6 };
   };
   SC.s4 = (p, t) => {
-    const a = L(11).t0, k = ss(a + .7, L(13).t0 + .4, t);
+    const a = L(11).t0, k = keys(t, [[a + .7, 0], [L(12).t0 + .2, .3, 'io'], [L(12).t1 + .2, .4, 'lin'], [L(14).t0 - .2, 1, 'io']]); // one move, slower while the flowers smile
     const flame = pk(t, [[a, 'proud'], [a + 1.5, { ...POSE.proud, h: 19 }], [L(13).t0, { ...POSE.proud, h: 18, curl: .55 }], [L(15).t0, { ...POSE.proud, h: 16, curl: .7 }]]);
     return { cam: S.camAt(k), still: k <= 0 || k >= 1, match: S.matchPose({ burnt: .75, char: .28 }), flame, t, strandBurnt: .6 };
   };

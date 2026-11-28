@@ -76,6 +76,12 @@ window.BIDE = window.BIDE || {};
   // the small wood-sorrel flower, tipped to one side
   S.FLOWER = { root: [-14, 0, 31], stem: [[-14, 0, 31], [-14.5, 10, 31.5], [-15.6, 22, 32], [-17.2, 31, 32.4], [-19.6, 36.4, 32.6]], head: [-21.4, 38.2, 32.6], tilt: -2.05, r: 7.4,
     leaves: [[-21, 7.5, 27, .2], [-8.8, 6.6, 34.5, -.4], [-15.5, 9.2, 37, .05]] };
+  // the other small flowers of the forest floor (all of them smile on line 12). Built like the first one.
+  S.FLOWERS = [[-150, 150, 34, -1.15, 8], [175, 205, 30, -2.0, 7.6], [-62, 335, 36, -1.3, 8.4], [205, 95, 28, -1.95, 7.2], [-190, 300, 32, -2.1, 8], [96, 430, 34, -1.2, 8.4], [-120, 70, 26, -1.9, 7]].map(([x, z, h, tilt, r], i) => {
+    const lean = tilt < -1.6 ? -1 : 1, hx = x + lean * 5.5, hy = h + 1.5;
+    return { stem: [[x, 0, z], [x + lean * .4, h * .3, z], [x + lean * 1.5, h * .62, z], [x + lean * 3.4, h * .88, z], [x + lean * 4.8, h, z]], head: [hx + lean * 1.2, hy, z], tilt, smileTilt: lean < 0 ? -1.7 : -1.44, r,
+      leaves: [[x - 6, 6.5, z - 3, .2], [x + 5.5, 5.8, z + 2, -.4], [x - .5, 7.5, z + 5, .05]], delay: .12 + i * .09 };
+  });
   // trunks: [x, z, radius]
   S.TRUNKS = [[-250, 560, 150], [270, 800, 185], [-420, 1500, 140], [-60, 2300, 130], [820, 2500, 170]];
 
@@ -271,9 +277,15 @@ window.BIDE = window.BIDE || {};
   };
 
   /* ------------------------------------------------------------- the small flower */
+  // o.F: which flower (default the one beside the match). o.smile 0..1: the cup turns up toward the light and opens,
+  // so the near lip of its mouth becomes a clear upward arc. No face: the smile is the petals' own curve.
   S.drawFlower = function (p, cam, o = {}) {
-    const F = S.FLOWER, st = F.stem.map(q => cam.P(...q)), hc = cam.P(...F.head), s = hc[2], zc = hc[3], bl = soft(cam, zc) * .35, d = max(.55, cam.depth(zc)), lw = clamp(s * .14, 1.5, 4.5);
-    p.layer('flower', { depth: d * .9, still: o.still, every: 4 });
+    const F = o.F || S.FLOWER, sm = clamp(o.smile || 0), lift = sm * 1.4;
+    const stem3 = F.stem.map((q, i, a) => { const u = i / (a.length - 1); return [q[0] + sm * .8 * u * u, q[1] + lift * u * u, q[2]]; });
+    const st = stem3.map(q => cam.P(...q)), hc = cam.P(F.head[0] + sm * .8, F.head[1] + lift, F.head[2]), s = hc[2], zc = hc[3];
+    if (hc[0] < -120 || hc[0] > 1200 || hc[1] < -120 || st[0][1] > 2050 || zc < 5) return null;
+    const bl = soft(cam, zc) * .35, d = max(.55, cam.depth(zc)), lw = clamp(s * .14, 1.5, 4.5);
+    p.layer(o.name || 'flower', { depth: d * .9, still: o.still, every: 4 });
     // trefoil leaves: three hearts folded a little, at the foot
     for (const [x, y, z, rot] of F.leaves) {
       const c = cam.P(x, y, z), k = c[2] * 4.6, sq = .62;
@@ -286,9 +298,9 @@ window.BIDE = window.BIDE || {};
     const sp = spline(st.map(q => [q[0], q[1]]), 6, false); ln(p, sp.map((q, i) => [q[0], q[1], .9 - .3 * i / sp.length]), { color: mixc(C.leafDk, C.vein, .25), w: clamp(s * .55, 1.6, 9), press: .75, taper: [.05, .1], wobble: .5 });
     // the cup, tipped over to the left: u runs from the stem to the open mouth, v across it.
     // The near lip of the mouth curves upward like a smile: that is all the flower's expression.
-    const r = F.r * s, cx = hc[0], cy = hc[1], tl = F.tilt, ax = [cos(tl), sin(tl)], ay = [-sin(tl), cos(tl)];
+    const r = F.r * s * (1 + .06 * sm), cx = hc[0], cy = hc[1], tl = lerp(F.tilt, F.smileTilt ?? -1.62, sm) + (o.giggle || 0), ax = [cos(tl), sin(tl)], ay = [-sin(tl), cos(tl)];
     const at = (u, v) => [cx + (ax[0] * u + ay[0] * v) * r, cy + (ax[1] * u + ay[1] * v) * r];
-    const mouthC = .86, mu = .26; // centre of the mouth along u, its half-depth (how much we see into it)
+    const mouthC = .86, mu = .26 + .17 * sm; // centre of the mouth along u, its half-depth (how much we see into it)
     const body = [at(-.12, 0), at(-.02, -.3), at(.3, -.78), at(.62, -1.0), at(mouthC, -1.04)];
     for (let i = 0; i <= 10; i++) { const a = PI + i / 10 * PI, sc = 1 + .07 * Math.pow(abs(sin(i / 10 * PI * 2.5)), 2); body.push(at(mouthC + cos(a) * mu * -1 * sc, sin(a) * -1.04 * sc)); }
     body.push(at(.62, 1.0), at(.3, .78), at(-.02, .3));
@@ -301,7 +313,7 @@ window.BIDE = window.BIDE || {};
     // outline: the body and the near lip (the smile)
     ln(p, body.slice(0, 5).map(q => [q[0], q[1], .6]), { color: mixc(C.ink, C.vein, .3), w: lw, press: .55 * d, taper: [.1, .2], wobble: .5 });
     ln(p, body.slice(body.length - 3).concat([body[0]]).reverse().map(q => [q[0], q[1], .6]), { color: mixc(C.ink, C.vein, .3), w: lw, press: .55 * d, taper: [.1, .2], wobble: .5 });
-    ln(p, mouth.slice(4, 13).map((q, i) => [q[0], q[1], .5 + .5 * sin(i / 8 * PI)]), { color: mixc(C.ink, C.vein, .45), w: lw * 1.05, press: .6 * d, taper: [.15, .15], wobble: .5 });
+    ln(p, mouth.slice(4, 13).map((q, i) => [q[0], q[1], .5 + .5 * sin(i / 8 * PI)]), { color: mixc(C.ink, C.vein, .45), w: lw * (1.05 + .35 * sm), press: (.6 + .2 * sm) * d, taper: [.15, .15], wobble: .5 });
     ln(p, mouth.slice(12).concat(mouth.slice(0, 5)).map(q => [q[0], q[1], .5]), { color: C.petalShade, w: lw * .8, press: .45 * d, taper: [.2, .2], wobble: .5 });
     // sepals where the stem meets the cup
     p.mass([at(-.3, 0), at(-.02, -.22), at(.12, -.05), at(.12, .05), at(-.02, .22)], { color: C.leafDk, dir: tl, size: .35, len: .4 });
