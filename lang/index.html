@@ -1,0 +1,24 @@
+<!doctype html><html lang="hu"><head><meta charset="utf-8"><title>Láng — előnézet</title>
+<style>html,body{margin:0;height:100%;background:#1d1a16;color:#d8ccb4;font:13px/1.4 system-ui,sans-serif;overflow:hidden}
+#wrap{position:fixed;inset:0;display:grid;place-items:center}#film{height:100vh;aspect-ratio:9/16;display:block;background:#efe5cb}
+#hud{position:fixed;left:10px;bottom:10px;opacity:.75;white-space:pre}#sub{position:fixed;left:0;right:0;bottom:6vh;text-align:center;font:italic 22px Georgia,serif;color:#fff;text-shadow:0 1px 4px #000;display:none}</style></head>
+<body><div id="wrap"><canvas id="film" width="1080" height="1920"></canvas></div><div id="sub"></div><div id="hud"></div>
+<!-- the project's own pastel/pencil engine and helpers, shared with the first film -->
+<script src="../film/anim.js"></script><script src="../film/stub.js"></script><script src="../film/engine.js"></script>
+<script src="timing.js"></script><script src="set.js"></script><script src="flame.js"></script><script src="shots.js"></script>
+<script>
+// Keys: space play/pause · ←/→ one frame (shift: one second) · Home start · S verse line overlay (preview only, never in the render)
+// URL: ?t=12.5 opens at that time · ?stub uses the quick Canvas2D stand-in
+(function () {
+  const S = BIDE.LANG, q = new URLSearchParams(location.search), cv = document.getElementById('film');
+  S.init(cv, { stub: q.has('stub'), capture: q.has('capture') });
+  let n = Math.round((+q.get('t') || 0) * S.FPS), play = false, last = 0, showSub = false; const N = S.frames();
+  const audio = S.AUDIO ? new Audio(S.AUDIO) : null;
+  const hud = document.getElementById('hud'), sub = document.getElementById('sub');
+  function show() { const t = n / S.FPS, id = S.renderFrame(n), ln = S.LINES.find(r => t >= r[1] && t <= r[2]); hud.textContent = `${t.toFixed(2)} s  ·  képkocka ${n}/${N}  ·  ${id}  ·  ${S.E.stat ? S.E.stat.ms.toFixed(0) + ' ms' : ''}`; sub.style.display = showSub && ln ? 'block' : 'none'; sub.textContent = ln ? ln[3] : ''; }
+  function tick(ts) { if (!play) return; const t = audio && !audio.paused ? audio.currentTime : (n / S.FPS) + (last ? (ts - last) / 1000 : 0); last = ts; n = Math.min(N, Math.round(t * S.FPS)); show(); if (n >= N) play = false; requestAnimationFrame(tick); }
+  addEventListener('keydown', e => { if (e.key === ' ') { play = !play; last = 0; if (audio) { audio.currentTime = n / S.FPS; play ? audio.play() : audio.pause(); } requestAnimationFrame(tick); } else if (e.key === 'ArrowRight') { n = Math.min(N, n + (e.shiftKey ? S.FPS : 1)); show(); } else if (e.key === 'ArrowLeft') { n = Math.max(0, n - (e.shiftKey ? S.FPS : 1)); show(); } else if (e.key === 'Home') { n = 0; show(); } else if (e.key.toLowerCase() === 's') { showSub = !showSub; show(); } });
+  window.LANG_SEEK = k => { n = k; show(); };
+  show();
+})();
+</script></body></html>

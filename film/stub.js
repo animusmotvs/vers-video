@@ -2,8 +2,8 @@
 window.BIDE = window.BIDE || {};
 (function () {
   const B = window.BIDE, A = () => B.anim;
-  B.stub = function (canvas) {
-    const W = 1920, H = 1080; canvas.width = W; canvas.height = H; const c = canvas.getContext('2d');
+  B.stub = function (canvas, o = {}) {
+    const W = o.w || 1920, H = o.h || 1080; canvas.width = W; canvas.height = H; const c = canvas.getContext('2d');
     const path = (sh, st) => { if (typeof sh === 'function') { sh(c); return; } const q = (st && st.sharp) ? sh : A().spline(sh, 8, true); c.beginPath(); q.forEach((v, i) => i ? c.lineTo(v[0], v[1]) : c.moveTo(v[0], v[1])); c.closePath(); };
     const col = x => { if (typeof x === 'string') return x; const g = x.lin ? c.createLinearGradient(...x.lin) : c.createRadialGradient(x.rad[0], x.rad[1], 0, x.rad[0], x.rad[1], x.rad[2]); x.stops.forEach(s => g.addColorStop(s[0], s[1])); return g; };
     const modes = { multiply: 'multiply', screen: 'screen', over: 'source-over' };

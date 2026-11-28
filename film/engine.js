@@ -20,7 +20,12 @@ window.BIDE = window.BIDE || {};
 (function () {
   'use strict';
   const B = window.BIDE; B.test = B.test || {}; B.engine = B.engine || {};
-  const LW = 1920, LH = 1080, SW = 240, SH = 135, TX = 8, TY = 4, TAU = Math.PI * 2;
+  // The sheet size is a parameter: create(canvas,{w,h}) builds (once per size) shaders and buffers for that sheet. Default 1920x1080.
+  // Other options: fps (drawings per second that p.t counts in, default 12), steady (no whole-sheet shake, and `still` layers never re-stroke).
+  const built = {};
+  B.engine.create = function (canvas, opts = {}) { const w = opts.w || 1920, h = opts.h || 1080, k = w + 'x' + h; return (built[k] || (built[k] = sized(w, h)))(canvas, opts); };
+  function sized(LW, LH) {
+  const SW = LW / 8, SH = LH / 8, TX = Math.ceil(LW / 240), TY = Math.ceil(LH / 270), TAU = Math.PI * 2, ASP = (LH / LW).toFixed(6);
 
   /* ---------------------------------------------------------------- GLSL */
   const HEAD = `#version 300 es
@@ -202,7 +207,7 @@ void main(){vec2 q=gl_FragCoord.xy/uS;vec4 tt=texelFetch(uT,ivec2(gl_FragCoord.x
   const FINAL_FS = HEAD + `in vec2 vUv;out vec4 o;uniform sampler2D uX;uniform vec4 uR;uniform vec2 uPx;
 vec4 bic(vec2 uv){vec2 p=uv*uPx-.5,f=fract(p);p=floor(p);vec2 f2=f*f,f3=f2*f;vec2 w0=-.5*f3+f2-.5*f,w1=1.5*f3-2.5*f2+1.,w2=-1.5*f3+2.*f2+.5*f,w3=.5*f3-.5*f2;vec2 w12=w1+w2;vec2 t0=(p-.5)/uPx,t3=(p+2.5)/uPx,t12=(p+.5+w2/w12)/uPx;
  return texture(uX,vec2(t12.x,t0.y))*w12.x*w0.y+texture(uX,vec2(t0.x,t12.y))*w0.x*w12.y+texture(uX,t12)*w12.x*w12.y+texture(uX,vec2(t3.x,t12.y))*w3.x*w12.y+texture(uX,vec2(t12.x,t3.y))*w12.x*w3.y;}
-void main(){vec2 uv=vec2(vUv.x,1.-vUv.y);vec2 q=uv-.5;float a=uR.z;q=vec2(q.x-a*q.y*.5625,q.y+a*q.x/.5625);uv=q*(1.-.0012)+.5+uR.xy/L;vec4 c=bic(uv);float w=w=1.;o=vec4(clamp(c.rgb*uR.w,0.,1.),1.);}`.replace('float w=w=1.;', '');
+void main(){vec2 uv=vec2(vUv.x,1.-vUv.y);vec2 q=uv-.5;float a=uR.z;q=vec2(q.x-a*q.y*${ASP},q.y+a*q.x/${ASP});uv=q*(1.-.0012)+.5+uR.xy/L;vec4 c=bic(uv);float w=w=1.;o=vec4(clamp(c.rgb*uR.w,0.,1.),1.);}`.replace('float w=w=1.;', '');
 
   // painting one finished sheet over another
   const OV_VS = HEAD + `uniform sampler2D uNx,uN;uniform ivec4 uTile;uniform ivec3 uKey;uniform uint uPrime;uniform vec2 uCell;uniform vec4 uPar,uK;uniform vec2 uDir;
@@ -210,7 +215,7 @@ flat out vec4 vCol,vA,vB;out vec2 vL,vQ;
 void main(){gl_Position=vec4(2.,2.,2.,1.);vCol=vA=vB=vec4(0.);vL=vQ=vec2(0.);int per=uKey.x;int N=uTile.z*uTile.w*per;int idx=int((uint(gl_InstanceID)*uPrime)%uint(N));int ci=idx/per;ivec2 cell=ivec2(ci%uTile.z,ci/uTile.z);
  vec3 r0=h3(uvec3(uint(cell.x),uint(cell.y),uint(idx%per+uKey.y*16+5000)));vec3 r1=h3(uvec3(uint(cell.x),uint(cell.y),uint(idx%per+uKey.y*16+7000)));vec2 pos=(vec2(cell)+r0.xy)*uCell;
  vec4 pn=textureLod(uN,pos/1500.+float(uKey.y)*.2,0.),pn2=textureLod(uN,pos/620.,0.);
- float pr=dot((pos-L*.5)/L.x,uDir)/(abs(uDir.x)+abs(uDir.y)*.5625+1e-4)+.5;pr=mix(pr,pn.g,uK.w);
+ float pr=dot((pos-L*.5)/L.x,uDir)/(abs(uDir.x)+abs(uDir.y)*${ASP}+1e-4)+.5;pr=mix(pr,pn.g,uK.w);
  float b=uK.y+uK.z*pr+(pn2.r-.5)*.16+(r0.z-.5)*.13;float g=clamp((uK.x-b)/.085,0.,1.);if(g<=0.)return;
  float th=atan(uDir.y,uDir.x)+.55+(pn.r-.5)*2.6+(r1.x-.5)*.5;vec2 dir=vec2(cos(th),sin(th));if(r1.y<.5)dir=-dir;vec2 nrm=vec2(-dir.y,dir.x);
  float len=uPar.x*(.6+.8*r1.z),hw=.5*uPar.y*(.7+.6*r0.z);float cv=(r1.y-.5)*len*.16;vec2 corner=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
@@ -223,14 +228,14 @@ void main(){float len=vA.x,hw=vA.y,t=clamp(vL.x/len,0.,1.);float tc=t-.5;float y
  vec3 c=mix(vCol.rgb*(1.+(nz.a-.5)*.1),texture(uNx,vQ/L).rgb,vB.w);o=vec4(c*a,a);}`;
   // last grains fill in behind the strokes
   const OVFILL_FS = HEAD + `in vec2 vUv;out vec4 o;uniform sampler2D uNx,uN,uT;uniform vec4 uK;uniform vec2 uDir;
-void main(){vec2 q=vUv*L;float pr=dot((q-L*.5)/L.x,uDir)/(abs(uDir.x)+abs(uDir.y)*.5625+1e-4)+.5;vec4 n=texture(uN,q/1500.),m=texture(uN,q/300.);pr=mix(pr,n.g,uK.w);float b=uK.y+uK.z*pr+(m.r-.5)*.1;float p=clamp((uK.x-b)/.12,0.,1.);float g=texelFetch(uT,ivec2(gl_FragCoord.xy),0).r;float th=1.-p*1.1;float a=smoothstep(th-.1,th+.1,g)*step(.001,p);o=vec4(texture(uNx,vUv).rgb*a,a);}`;
+void main(){vec2 q=vUv*L;float pr=dot((q-L*.5)/L.x,uDir)/(abs(uDir.x)+abs(uDir.y)*${ASP}+1e-4)+.5;vec4 n=texture(uN,q/1500.),m=texture(uN,q/300.);pr=mix(pr,n.g,uK.w);float b=uK.y+uK.z*pr+(m.r-.5)*.1;float p=clamp((uK.x-b)/.12,0.,1.);float g=texelFetch(uT,ivec2(gl_FragCoord.xy),0).r;float th=1.-p*1.1;float a=smoothstep(th-.1,th+.1,g)*step(.001,p);o=vec4(texture(uNx,vUv).rgb*a,a);}`;
   // wiping the old drawing back to paper with a cloth: long arm strokes that drag the pigment with them and leave a little behind
   const WIPE_FS = HEAD + `in vec2 vUv;out vec4 o;uniform sampler2D uA,uPp,uN,uT;uniform vec4 uK;
 void main(){vec2 q=vUv*L;vec4 n=textureLod(uN,q/900.,0.),m=textureLod(uN,q/210.,0.);vec4 tt=texelFetch(uT,ivec2(gl_FragCoord.xy),0);
  float left=1.;vec2 bd=vec2(1.,0.);float drag=0.,tr=0.;
  for(int k=0;k<12;k++){vec3 r=h3(uvec3(uint(k),77u,uint(uK.y)));vec3 s=h3(uvec3(uint(k),78u,uint(uK.y)));float t0=float(k)*.066+(r.x-.5)*.03;float g=clamp((uK.x-t0)/.22,0.,1.);if(g<=0.)continue;g=g*g*(3.-2.*g);
-  bool fl=(k&1)==1;float y0=-70.+float(k)*1230./11.+(r.y-.5)*80.;vec2 a=vec2(fl?2200.:-280.,y0),b=vec2(fl?-280.:2200.,y0+(s.x-.5)*330.+40.);vec2 d=b-a;float ln=length(d);d/=ln;vec2 nn=vec2(-d.y,d.x);vec2 p=q-a;float x=dot(p,d),y=dot(p,nn)-sin(x/ln*3.14)*(s.y-.5)*190.;
-  float hw=182.+46.*r.z;vec4 sv=textureLod(uN,vec2(x/2600.+r.x*5.,y/330.+r.y*3.),0.);float st=sv.b;
+  bool fl=(k&1)==1;float y0=-70.+float(k)*${LH + 150}./11.+(r.y-.5)*80.;vec2 a=vec2(fl?${LW + 280}.:-280.,y0),b=vec2(fl?-280.:${LW + 280}.,y0+(s.x-.5)*330.+40.);vec2 d=b-a;float ln=length(d);d/=ln;vec2 nn=vec2(-d.y,d.x);vec2 p=q-a;float x=dot(p,d),y=dot(p,nn)-sin(x/ln*3.14)*(s.y-.5)*190.;
+  float hw=(182.+46.*r.z)*${(LH / 1080).toFixed(4)};vec4 sv=textureLod(uN,vec2(x/2600.+r.x*5.,y/330.+r.y*3.),0.);float st=sv.b;
   float ed=1.-smoothstep(hw*.42,hw,abs(y)+(n.r-.5)*50.+(st-.5)*46.);float fr=smoothstep(ln*g+40.,ln*g-170.,x+(sv.r-.5)*150.+(st-.5)*120.);
   float w=ed*fr*(.80+.24*st);left*=1.-clamp(w,0.,.96);if(w>.12){bd=mix(bd,d,smoothstep(.12,.5,w));drag=max(drag,w);tr+=w*(st-.5);}}
  vec3 A0=textureLod(uA,vUv,0.).rgb,A=vec3(0.);float W=0.;for(int k=0;k<9;k++){float f=float(k)/8.;float w=1.-.7*f;A+=textureLod(uA,clamp((q-bd*f*drag*230.)/L,0.,1.),0.).rgb*w;W+=w;}A/=W;
@@ -289,12 +294,13 @@ void main(){vec2 q=vUv*L;vec4 n=textureLod(uN,q/900.,0.),m=textureLod(uN,q/210.,
   function inside(polys, x, y) { let w = 0; for (const q of polys) { const n = q.length; let ax = q[n - 2], ay = q[n - 1]; for (let i = 0; i < n; i += 2) { const bx = q[i], by = q[i + 1]; if (ay <= y) { if (by > y && (bx - ax) * (y - ay) - (x - ax) * (by - ay) > 0) w++; } else if (by <= y && (bx - ax) * (y - ay) - (x - ax) * (by - ay) < 0) w--; ax = bx; ay = by; } } return w !== 0; }
 
   /* ---------------------------------------------------------------- engine */
-  B.engine.create = function (canvas, opts = {}) {
+  return function (canvas, opts = {}) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: !!opts.capture, powerPreference: 'high-performance' });
     if (!gl) return B.stub(canvas);
-    let UW = 1280, UH = 720; const pickU = () => { UW = opts.under || (res >= .8 ? 1280 : 960); UH = Math.round(UW * 9 / 16); };
+    let UW = 1280, UH = 720; const pickU = () => { UW = opts.under || Math.round((res >= .8 ? 1280 : 960) * LW / 1920); UH = Math.round(UW * LH / LW); };
     let res = opts.res || 1, W = Math.round(LW * res), H = Math.round(LH * res), lost = false;
     let R = null; // gl resources
+    const FPS = opts.fps || 12, STEADY = !!opts.steady;
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
     pickU(); const uCv = mk(UW, UH), dCv = mk(UW, UH), lCv = mk(UW, UH), oCv = mk(UW * .75 | 0, UH * .75 | 0), uc = uCv.getContext('2d'), dc = dCv.getContext('2d'), lc = lCv.getContext('2d'), oc = oCv.getContext('2d');
     const hasFilter = typeof uc.filter === 'string' && !opts.noFilter; let tc = null;
@@ -368,8 +374,8 @@ void main(){vec2 q=vUv*L;vec4 n=textureLod(uN,q/900.,0.),m=textureLod(uN,q/210.,
 
     function newLayer(name, o = {}) {
       endLayer(); let nm = name, k = 1; while (names.has(nm)) nm = name + '#' + (++k); names.add(nm);
-      const still = !!o.still, every = Math.max(1, Math.round(o.every || (still ? 5 : 2)));
-      const ph = strHash(nm) % every; held = Math.floor((n + ph) / every) * every;
+      const still = !!o.still, every = STEADY && still ? 1e6 : Math.max(1, Math.round(o.every || (still ? 5 : 2)));
+      const ph = every >= 1e6 ? 0 : strHash(nm) % every; held = Math.floor((n + ph) / every) * every;
       const key = sceneId + '|' + nm, C = caches.get(key);
       cur = { name: nm, key, every, still, ph, depth: o.depth == null ? .6 : Math.max(0, Math.min(1, o.depth)), alpha: o.alpha == null ? 1 : o.alpha, ops: [], lines: [], ord: 0, kind: 0, seq: 0, pars: new Map(), hides: 0, sty: new Uint8Array(1024), hM: 17, hL: 19, hE: 23, tiles: new Uint8Array(TX * TY), box: [1e9, 1e9, -1e9, -1e9], nMass: 0, nShade: 0, nLift: 0, skip: !!(still && C && C.valid && C.still) };
       p.layerName = nm;
@@ -566,10 +572,10 @@ void main(){vec2 q=vUv*L;vec4 n=textureLod(uN,q/900.,0.),m=textureLod(uN,q/210.,
 
     /* ---- sheets ---- */
     const stat = { strokes: 0, verts: 0, raster: 0, restroke: 0, ms: 0 };
-    function renderSheet(fn, id, k) { sceneId = id; names = new Set(); sheet = R.sheet[k]; started = false; M = [1, 0, 0, 1, 0, 0]; mst.length = 0; clipStack.length = 0; cur = null; held = n; paperCol = [.937, .894, .812]; paperSet = false; p.n = n; p.t = n / 12; fn(p); endLayer(); startSheet(); }
+    function renderSheet(fn, id, k) { sceneId = id; names = new Set(); sheet = R.sheet[k]; started = false; M = [1, 0, 0, 1, 0, 0]; mst.length = 0; clipStack.length = 0; cur = null; held = n; paperCol = [.937, .894, .812]; paperSet = false; p.n = n; p.t = n / FPS; fn(p); endLayer(); startSheet(); }
     function begin(o) { n = Math.round(o.n || 0); if (n !== lastN && n !== lastN + 1) for (const C of caches.values()) { C.valid = false; C.ghost = 0; C.epoch = null; C.st0 = 0; } lastN = n; drawCount++; stat.strokes = stat.verts = stat.raster = stat.restroke = 0; }
     function sweep() { if (drawCount % 12) return; for (const [k, C] of [...caches]) if (drawCount - C.used > 14) free(k, C); }
-    function present(t) { const P = R.P.fin; to(null); gl.disable(gl.BLEND); gl.useProgram(P); bindT(P.u.uX, t, 0); gl.activeTexture(gl.TEXTURE0); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); const j = (a, b) => hash(n, a, b) - .5; gl.uniform4f(P.u.uR, sn(n * .31, 5) * .34 + j(1, 1) * .42, sn(n * .27, 9) * .34 + j(2, 1) * .42, j(3, 1) * .00022, 1 + j(4, 1) * .011); gl.uniform2f(P.u.uPx, W, H); tri(); }
+    function present(t) { const P = R.P.fin; to(null); gl.disable(gl.BLEND); gl.useProgram(P); bindT(P.u.uX, t, 0); gl.activeTexture(gl.TEXTURE0); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); const j = (a, b) => hash(n, a, b) - .5; if (STEADY) gl.uniform4f(P.u.uR, 0, 0, 0, 1); else gl.uniform4f(P.u.uR, sn(n * .31, 5) * .34 + j(1, 1) * .42, sn(n * .27, 9) * .34 + j(2, 1) * .42, j(3, 1) * .00022, 1 + j(4, 1) * .011); gl.uniform2f(P.u.uPx, W, H); tri(); }
 
     let fence = null, ft = 0, lat = [], cool = 0; const auto = opts.auto == null ? !opts.capture : !!opts.auto;
     function watch(t0) { if (!auto || fence || lost) return; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!fence) return; ft = t0; gl.flush(); const poll = () => { if (!fence || lost) { fence = null; return; } const s = gl.clientWaitSync(fence, 0, 0); if (s === gl.TIMEOUT_EXPIRED && performance.now() - ft < 1500) return setTimeout(poll, 3); gl.deleteSync(fence); fence = null; if (document.hidden) return; if (cool > 0) { cool--; return; } lat.push(performance.now() - ft); if (lat.length >= 14) { const m = lat.slice().sort((a, b) => a - b)[9]; lat = []; if (m > 68 && res > .52) { E.setRes(res > .8 ? .75 : res > .7 ? .6 : .5); cool = 10; } } }; setTimeout(poll, 3); }
@@ -587,7 +593,7 @@ void main(){vec2 q=vUv*L;vec4 n=textureLod(uN,q/900.,0.),m=textureLod(uN,q/210.,
       setRes(r) { if (!lost && Math.abs(r - res) > .01) resize(r); }, get res() { return res; }, reset() { for (const C of caches.values()) { C.valid = false; C.ghost = 0; C.epoch = null; } lastN = -1e9; }
     };
     function ovStrokes(k, dir, A, spread, scatter) { // A: [nx,ny,per,len,w,lod,mixTex,b0]
-      const P = R.P.ov; gl.useProgram(P); gl.bindVertexArray(R.vao0); bindT(P.u.uNx, R.sheet[1].t, 0); bindT(P.u.uN, R.noise, 1); bindT(P.u.uT, R.tooth, 2); gl.uniform4i(P.u.uTile, 0, 0, A[0], A[1]); gl.uniform3i(P.u.uKey, A[2], A[8], 0); gl.uniform1ui(P.u.uPrime, 7919); gl.uniform2f(P.u.uCell, LW / A[0], LH / A[1]); gl.uniform4f(P.u.uPar, A[3], A[4], A[5], A[6]); gl.uniform4f(P.u.uK, k, A[7], spread, scatter); gl.uniform2f(P.u.uDir, Math.cos(dir), Math.sin(dir)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, A[0] * A[1] * A[2]);
+      const P = R.P.ov; gl.useProgram(P); gl.bindVertexArray(R.vao0); bindT(P.u.uNx, R.sheet[1].t, 0); bindT(P.u.uN, R.noise, 1); bindT(P.u.uT, R.tooth, 2); const gx = Math.round(A[0] * LW / 1920), gy = Math.round(A[1] * LH / 1080); gl.uniform4i(P.u.uTile, 0, 0, gx, gy); gl.uniform3i(P.u.uKey, A[2], A[8], 0); gl.uniform1ui(P.u.uPrime, 7919); gl.uniform2f(P.u.uCell, LW / gx, LH / gy); gl.uniform4f(P.u.uPar, A[3], A[4], A[5], A[6]); gl.uniform4f(P.u.uK, k, A[7], spread, scatter); gl.uniform2f(P.u.uDir, Math.cos(dir), Math.sin(dir)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, gx * gy * A[2]);
     }
     function paint(k, dir, scatter, skipBase) {
       to(R.mixT.f); if (!skipBase) { gl.disable(gl.BLEND); gl.useProgram(R.P.copy); bindT(R.P.copy.u.uX, R.sheet[0].t, 0); tri(); }
@@ -602,6 +608,7 @@ void main(){vec2 q=vUv*L;vec4 n=textureLod(uN,q/900.,0.),m=textureLod(uN,q/210.,
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; }); canvas.addEventListener('webglcontextrestored', () => { lost = false; fence = null; sKey = ''; init(); });
     init(); return E;
   };
+  }
 })();
 
 /* ------------------------------------------------------------------ test sheets */
