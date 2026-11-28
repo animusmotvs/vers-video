@@ -33,7 +33,7 @@ if (mode === 'stills') {
 } else if (mode === 'film') {
   const a = Math.round(+(arg.from ?? 0) * fps), b = Math.round(+(arg.to ?? info.end) * fps), out = path.resolve(ROOT, arg.out || 'build/lang/lang.mp4'); fs.mkdirSync(path.dirname(out), { recursive: true });
   const audio = arg.audio ? path.resolve(ROOT, arg.audio) : null;
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...(audio ? ['-ss', String(a / fps), '-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(arg.crf || 16), '-tune', 'grain', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...(audio ? ['-ss', String(a / fps), '-i', audio, '-c:a', 'aac', '-b:a', '192k'] : []), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(arg.crf || 16), '-tune', 'grain', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let n = a; n < b; n++) { const buf = await frame(n, 'png'); if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r)); if ((n - a) % 48 === 0) console.log(`frame ${n}/${b}  ${((Date.now() - t0) / 1000).toFixed(0)}s`); }
   ff.stdin.end(); await new Promise(r => ff.on('close', r)); console.log(out);
 }

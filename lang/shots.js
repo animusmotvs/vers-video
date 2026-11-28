@@ -123,19 +123,20 @@ window.BIDE = window.BIDE || {};
     const flame = pk(t, [[a - .6, { ...POSE.proud, h: 16, curl: .7 }], [a + .9, 'tired', 'io'], [a + 1.4, 'tired'],
       // the old tiptoe again, but it only gets halfway: hold there a moment
       [a + 1.75, { ...POSE.tired, h: 10.5, w: 7.8 }, 'io'], [a + 2.35, 'half', 'out'], [b + .1, { ...POSE.half, h: 14.8 }], [b + .6, { ...POSE.half, h: 12, w: 6.4, tip: .3, curl: .8 }, 'io'],
-      [b + 1.6, { ...POSE.seated, h: 7.5, w: 8 }, 'io'], [b + 2.3, 'seated', 'settle'],
+      [L(16).t1 - 1.0, { ...POSE.seated, h: 7.5, w: 8 }, 'io'], [L(16).t1 - .3, 'seated', 'settle'],
       // two last flare-ups: the first still has its swagger, the second is hardly more than light on the moss
-      [c + .3, 'seated'], [c + .55, 'flare', 'out'], [c + .85, { ...POSE.flare, h: 11.8, curl: .55 }], [c + 1.5, { ...POSE.seated, h: 5, w: 7.6, heat: .45 }, 'io'],
-      [c + 2.2, { ...POSE.seated, h: 4.4, w: 6.6, heat: .4 }], [c + 2.35, 'flicker', 'out'], [c + 2.6, { ...POSE.seated, h: 3.2, w: 5.4, heat: .3 }, 'io'],
+      [c + .05, 'seated'], [c + .3, 'flare', 'out'], [c + .55, { ...POSE.flare, h: 11.8, curl: .55 }], [c + 1.05, { ...POSE.seated, h: 5, w: 7.6, heat: .45 }, 'io'],
+      [L(17).at('egy-kettőt') + .25, { ...POSE.seated, h: 4.4, w: 6.6, heat: .4 }], [L(17).at('egy-kettőt') + .4, 'flicker', 'out'], [L(17).at('egy-kettőt') + .7, { ...POSE.seated, h: 3.2, w: 5.4, heat: .3 }, 'io'],
       [d + .2, { ...POSE.spark, h: 2.4, w: 3.6 }, 'io'], [d + .9, { ...POSE.spark, h: 1.2, w: 2.6, heat: .2 }, 'io'], [d + 1.2, 'out', 'in']]);
-    const rimBoost = .55 * ss(c + 2.2, c + 2.4, t) * (1 - ss(c + 2.45, c + 2.9, t));
+    const e2 = L(17).at('egy-kettőt'), rimBoost = .55 * ss(e2 + .25, e2 + .45, t) * (1 - ss(e2 + .5, e2 + .95, t));
     const dead = d + 1.2, ember = t < dead ? .6 + .4 * clamp(flame.heat) : max(0, .6 * (1 - (t - dead) / 1.3));
     return { cam: close(), still: true, match: S.matchPose({ burnt: lerp(.8, 1, ss(a, dead, t)), char: lerp(.32, .55, ss(a, dead, t)), ember }), flame, t, rimBoost, strandBurnt: .6, smoke: t > dead ? clamp((t - dead) / 3) : 0 };
   };
   SC.s6 = (p, t) => {
     const cj = L(19).at('csak én'), arrive = ease.out(ss(cj, cj + 1.5, t)), cam = close(), q = cam.P(2.4, 9.6, -1.2);
     const hand = t > cj - .05 ? { mode: 'reach', x: q[0] + lerp(820, 0, arrive), y: q[1] + lerp(-1100, 0, arrive), k: 1.75, open: .3 * (1 - arrive), rot: lerp(.1, 0, arrive) } : null;
-    return { cam, still: true, match: S.matchPose({ burnt: 1, char: .55, ember: 0 }), flame: null, t, hand, strandBurnt: .6 };
+    const dead = L(18).t0 + 1.2; // the same moment s5 lets the flame go: ember and smoke carry on across the cut
+    return { cam, still: true, match: S.matchPose({ burnt: 1, char: .55, ember: max(0, .6 * (1 - (t - dead) / 1.3)) }), flame: null, t, hand, strandBurnt: .6, smoke: t > dead ? clamp((t - dead) / 3) : 0 };
   };
   S.SC = SC;
 
@@ -161,11 +162,11 @@ window.BIDE = window.BIDE || {};
     p.paper(C.paper);
     p.layer('title-air', { depth: .1, every: 6 }); p.shade(S.lump(540, 900, 520, 420, 380, 3, .1, 16), { color: C.glow, alpha: .12 * ss(1.6, 3.2, t), soft: 160, mode: 'screen' });
     p.layer('title', { depth: 1, every: 2 });
-    writeAccented(p, 'Tóth Árpád', { x: 540, y: 800, size: 66, align: 'center', seed: 3, k: ss(.25, 1.5, t), color: C.ink });
-    writeAccented(p, 'Láng', { x: 540, y: 1100, size: 205, align: 'center', seed: 7, k: ss(1.45, 3.0, t), color: mixc(C.ink, '#2e2620', .5), w: 8 });
+    writeAccented(p, 'Tóth Árpád', { x: 540, y: 800, size: 66, align: 'center', seed: 3, k: ss(.55, 1.7, t), color: C.ink });
+    writeAccented(p, 'Láng', { x: 540, y: 1100, size: 205, align: 'center', seed: 7, k: ss(2.7, 3.25, t), color: mixc(C.ink, '#2e2620', .5), w: 8 });
   };
   S.renderFrame = function (n) {
-    const ta = n / S.FPS, T = S.START, tr = 1.0, ft = ta - T;
+    const ta = n / S.FPS, T = S.START + .3, tr = .8, ft = ta - S.START;
     const film = tf => p => { const t = max(0, tf), sh = S.shotAt(t), st = SC[sh[0]](p, t); place(p, st); };
     if (ta < T - tr * .4) { E.draw(p => S.drawTitle(p, ta), { n, id: 'title' }); return 'title'; }
     if (ta < T + tr * .6) { E.over(p => S.drawTitle(p, ta), film(ft), clamp((ta - (T - tr * .4)) / tr), { n, kind: 'paint', dir: -.5, idA: 'title', idB: 's1' }); return 'title>s1'; }
