@@ -144,10 +144,32 @@ window.BIDE = window.BIDE || {};
   S.init = function (canvas, o = {}) { E = o.stub ? B.stub(canvas, { w: S.W, h: S.H }) : B.engine.create(canvas, Object.assign({ w: S.W, h: S.H, fps: S.FPS, steady: true }, o)); S.E = E; return E; };
   S.shotAt = t => { const sh = S.SHOTS(); let k = 0; for (let i = 0; i < sh.length; i++) if (t >= sh[i][1]) k = i; return sh[k]; };
   // draw frame n (24 per second). Returns the shot id.
+  // the title card: the poet's name, then the title, written by the same pencil hand. The accent over the á of Láng is a little flame.
+  const ACC = { 'Tóth Árpád': [[1, 'acute'], [4, 'acuteCap'], [7, 'acute']], 'Láng': [[1, 'flame']] };
+  function writeAccented(p, text, o) {
+    const H = B.hand, plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), Lo = H.layout(plain, o), k = o.k ?? 1, sz = o.size;
+    H.write(p, plain, o);
+    for (const [ci, kind] of ACC[text] || []) {
+      const st = Lo.strokes.filter(q => q.ch === ci); if (!st.length) continue; const done = Math.max(...st.map(q => q.at + q.len)); if (k * Lo.total < done) continue;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9; for (const q of st) for (const v of q.pts) { x0 = min(x0, v[0]); x1 = max(x1, v[0]); y0 = min(y0, v[1]); }
+      const cx = (x0 + x1) / 2 + sz * .06, top = y0 - sz * (kind === 'acuteCap' ? .16 : .22);
+      if (kind === 'flame') { const h = sz * .5; p.mass([[cx - sz * .1, top], [cx - sz * .02, top - h * .55], [cx + sz * .14, top - h], [cx + sz * .12, top - h * .45], [cx + sz * .08, top + sz * .02]], { color: C.honey, dir: -1.2, size: .45, len: .5 }); p.line([[cx - sz * .08, top, .6], [cx + sz * .02, top - h * .55, 1], [cx + sz * .14, top - h, .3]], { color: C.edge, w: sz * .035, press: .7, taper: [.1, .6], medium: 'crayon' }); }
+      else p.line([[cx - sz * .08, top, .7], [cx + sz * .1, top - sz * .3, .9]], { color: o.color, w: o.w || 1.9 + sz * .044, press: 1.1, taper: [.1, .4], medium: 'graphite' });
+    }
+  }
+  S.drawTitle = function (p, t) {
+    p.paper(C.paper);
+    p.layer('title-air', { depth: .1, every: 6 }); p.shade(S.lump(540, 900, 520, 420, 380, 3, .1, 16), { color: C.glow, alpha: .12 * ss(1.6, 3.2, t), soft: 160, mode: 'screen' });
+    p.layer('title', { depth: 1, every: 2 });
+    writeAccented(p, 'Tóth Árpád', { x: 540, y: 800, size: 66, align: 'center', seed: 3, k: ss(.25, 1.5, t), color: C.ink });
+    writeAccented(p, 'Láng', { x: 540, y: 1100, size: 205, align: 'center', seed: 7, k: ss(1.45, 3.0, t), color: mixc(C.ink, '#2e2620', .5), w: 8 });
+  };
   S.renderFrame = function (n) {
-    const t = n / S.FPS, sh = S.shotAt(t), fn = SC[sh[0]];
-    E.draw(p => { const st = fn(p, t); place(p, st); }, { n, id: sh[0] });
-    return sh[0];
+    const ta = n / S.FPS, T = S.START, tr = 1.0, ft = ta - T;
+    const film = tf => p => { const t = max(0, tf), sh = S.shotAt(t), st = SC[sh[0]](p, t); place(p, st); };
+    if (ta < T - tr * .4) { E.draw(p => S.drawTitle(p, ta), { n, id: 'title' }); return 'title'; }
+    if (ta < T + tr * .6) { E.over(p => S.drawTitle(p, ta), film(ft), clamp((ta - (T - tr * .4)) / tr), { n, kind: 'paint', dir: -.5, idA: 'title', idB: 's1' }); return 'title>s1'; }
+    const sh = S.shotAt(ft); E.draw(film(ft), { n, id: sh[0] }); return sh[0];
   };
   S.renderAt = t => S.renderFrame(Math.round(t * S.FPS));
   S.frames = () => Math.round(S.END * S.FPS);
